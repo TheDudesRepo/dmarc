@@ -57,7 +57,7 @@ const USABLE_CONVENTIONS = new Set([
 ]);
 const SCAN_ERROR_CODE_SET = new Set(["INVALID_DOMAIN", "METHOD_NOT_ALLOWED", "BAD_REQUEST", "UPSTREAM_ERROR", "NOT_FOUND"]);
 
-export function IpNetworkTool() {
+export function IpNetworkTool({ launch }: { launch?: string } = {}) {
   const [input, setInput] = useState("");
   const [result, setResult] = useState<IpToolsResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,10 +82,17 @@ export function IpNetworkTool() {
     setCopyState("idle");
   }
 
-  async function runTool(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const target = input.trim();
+  useEffect(() => {
+    if (!launch) return;
+    const timer = window.setTimeout(() => void runTool(undefined, launch), 0);
+    return () => window.clearTimeout(timer);
+  }, [launch]);
+
+  async function runTool(event?: FormEvent<HTMLFormElement>, rawTarget = input) {
+    event?.preventDefault();
+    const target = rawTarget.trim();
     if (!target) return;
+    setInput(target);
 
     requestVersionRef.current += 1;
     const requestVersion = requestVersionRef.current;
@@ -160,7 +167,7 @@ export function IpNetworkTool() {
         </div>
 
         <div className="ip-tool-card">
-          <form className="ip-tool-form" onSubmit={(event) => void runTool(event)}>
+          {!launch && <><form className="ip-tool-form" onSubmit={(event) => void runTool(event)}>
             <div className="ip-tool-input">
               <label htmlFor="ip-tool-input">IP address or CIDR</label>
               <div>
@@ -195,6 +202,8 @@ export function IpNetworkTool() {
               </button>
             ))}
           </div>
+
+          </>}
 
           {loading && (
             <div className="ip-tool-loading" role="status" aria-live="polite">

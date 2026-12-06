@@ -44,6 +44,7 @@ const findingIcons: Record<FindingSeverity, React.ReactNode> = {
 
 interface DnsSurfaceScannerProps {
   suggestedDomain: string;
+  launch?: string;
 }
 
 interface EndpointResult<T> {
@@ -51,7 +52,7 @@ interface EndpointResult<T> {
   error?: string;
 }
 
-export function DnsSurfaceScanner({ suggestedDomain }: DnsSurfaceScannerProps) {
+export function DnsSurfaceScanner({ suggestedDomain, launch }: DnsSurfaceScannerProps) {
   const [domain, setDomain] = useState("");
   const [hasEditedDomain, setHasEditedDomain] = useState(false);
   const [snapshot, setSnapshot] = useState<DnsSnapshotResult | null>(null);
@@ -99,10 +100,17 @@ export function DnsSurfaceScanner({ suggestedDomain }: DnsSurfaceScannerProps) {
     [hostResults],
   );
 
-  async function runSurfaceScan(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const target = domain.trim();
+  useEffect(() => {
+    if (!launch) return;
+    const timer = window.setTimeout(() => void runSurfaceScan(undefined, launch), 0);
+    return () => window.clearTimeout(timer);
+  }, [launch]);
+
+  async function runSurfaceScan(event?: FormEvent<HTMLFormElement>, rawTarget = domain) {
+    event?.preventDefault();
+    const target = rawTarget.trim();
     if (!target) return;
+    setDomain(target);
 
     requestVersionRef.current += 1;
     const requestVersion = requestVersionRef.current;
@@ -182,7 +190,7 @@ export function DnsSurfaceScanner({ suggestedDomain }: DnsSurfaceScannerProps) {
         </div>
 
         <div className="dns-surface-card">
-          <form className="dns-surface-form" onSubmit={(event) => void runSurfaceScan(event)}>
+          {!launch && <form className="dns-surface-form" onSubmit={(event) => void runSurfaceScan(event)}>
             <div className="dns-surface-input">
               <label htmlFor="dns-surface-domain">Domain to discover</label>
               <div>
@@ -216,7 +224,7 @@ export function DnsSurfaceScanner({ suggestedDomain }: DnsSurfaceScannerProps) {
               {loading ? <LoaderCircle className="spin" aria-hidden="true" /> : <Network aria-hidden="true" />}
               {loading ? "Mapping DNS" : "Scan DNS surface"}
             </button>
-          </form>
+          </form>}
 
           <div className="dns-surface-scope" aria-label="Discovery scope">
             <span><Code2 aria-hidden="true" /> 8 explicit apex RRsets</span>

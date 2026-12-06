@@ -27,7 +27,7 @@ import {
   Waypoints,
   XCircle,
 } from "lucide-react";
-import { aggregatePqVerdict, endpointPqVerdict, isPqGroup } from "../shared/pq";
+import { aggregatePqVerdict, endpointPqVerdict, isPqGroup, isPqEvidence } from "../shared/pq";
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DeepTlsAssessmentResult,
@@ -198,9 +198,10 @@ const checkStatusIcons: Record<WebSecurityCheckStatus, ReactNode> = {
 
 interface WebSecurityScannerProps {
   suggestedDomain: string;
+  launch?: { target: string; authorized: boolean };
 }
 
-export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps) {
+export function WebSecurityScanner({ suggestedDomain, launch }: WebSecurityScannerProps) {
   const [hostname, setHostname] = useState("");
   const [hasEditedHostname, setHasEditedHostname] = useState(false);
   const [authorizedUse, setAuthorizedUse] = useState(false);
@@ -281,10 +282,16 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
     setActiveEndpoint(0);
   }
 
-  async function runSecurityAssessment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const target = canonicalizePublicHostname(hostname.trim());
-    if (!authorizedUse || rateLimited) return;
+  useEffect(() => {
+    if (!launch?.authorized) return;
+    const timer = window.setTimeout(() => void runSecurityAssessment(undefined, launch.target, launch.authorized), 0);
+    return () => window.clearTimeout(timer);
+  }, [launch?.target, launch?.authorized]);
+
+  async function runSecurityAssessment(event?: FormEvent<HTMLFormElement>, rawTarget = hostname, authorized = authorizedUse) {
+    event?.preventDefault();
+    const target = canonicalizePublicHostname(rawTarget.trim());
+    if (!authorized || rateLimited) return;
     if (!target) {
       setError("Enter one public hostname only. URLs, credentials, paths, ports, and IP addresses are not accepted.");
       return;
@@ -417,7 +424,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
 
       setResult(currentJob.result);
       setActiveEndpoint(0);
-      window.setTimeout(() => focusAssessmentResults(), 100);
+      if (!launch) window.setTimeout(() => focusAssessmentResults(), 100);
     } catch (caught) {
       if (requestVersionRef.current !== requestVersion || controllerRef.current !== controller) return;
       setError(
@@ -512,7 +519,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
         </div>
 
         <div className="web-security-card">
-          <form className="web-security-form" onSubmit={(event) => void runSecurityAssessment(event)}>
+          {!launch && <form className="web-security-form" onSubmit={(event) => void runSecurityAssessment(event)}>
             <div className="web-security-input">
               <label htmlFor="web-security-hostname">Public website hostname</label>
               <div>
@@ -562,7 +569,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
                 {loading ? "Assessment running" : rateLimited ? "Hourly limit reached" : "Run combined assessment"}
               </button>
             </div>
-          </form>
+          </form>}
 
           <div className={`web-security-quota ${rateLimited ? "web-security-quota-blocked" : ""}`} id="web-security-quota" aria-live="polite">
             <Clock3 aria-hidden="true" />
@@ -2224,8 +2231,9 @@ function isDeepTlsAssessmentResult(value: unknown, hostname: string): value is D
 function isDeepTlsResponse(value: unknown, hostname: string, resolvedAddresses: readonly string[]): value is DeepTlsResponseV1 {
   if (!isObject(value) || !hasExactKeys(value, [
     "schemaVersion", "scanner", "target", "status", "startedAt", "durationMs", "grade", "budget", "phases",
-    "sections", "issues", "limitations",
+    "sections", "issues", "limitations", ...(value.pq === undefined ? [] : ["pq"]),
   ])) return false;
+  if (value.pq !== undefined && !isPqEvidence(value.pq)) return false;
   if (!isObject(value.scanner) || !hasExactKeys(value.scanner, ["engine", "version", "commit", "sourceUrl", "license", "profileRevision"])) return false;
   if (
     value.schemaVersion !== "tls-deep-v1"

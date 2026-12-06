@@ -83,35 +83,63 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("application navigation", () => {
-  it("presents the Cresswell brand and links all four assessment families from both navigation modes", () => {
+describe("unified assessment workspace", () => {
+  it("presents one shared target field and navigation for all assessment families", () => {
     const { container } = render(<App />);
     const desktop = screen.getByRole("navigation", { name: "Primary navigation" });
     const mobile = screen.getByRole("navigation", { name: "Mobile navigation" });
-
     expect(screen.getAllByRole("link", { name: "Cresswell Security Lab home" })).toHaveLength(2);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("See what the internet sees.");
-    for (const [name, href] of [
-      ["Email Security", "#email-security"],
-      ["DNS & OSINT", "#dns-intelligence"],
-      ["Network Intelligence", "#network-intelligence"],
-      ["Web & TLS", "#web-security"],
-    ] as const) {
-      expect(within(desktop).getByRole("link", { name }).getAttribute("href")).toBe(href);
-      expect(within(mobile).getByRole("link", { name }).getAttribute("href")).toBe(href);
-      expect(container.querySelector(href)).not.toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+    for (const name of ["Email Security", "DNS & OSINT", "Network Intelligence", "Web & TLS"]) {
+      expect(within(desktop).getByRole("link", { name }).getAttribute("href")).toBe("#scan-workspace");
+      expect(within(mobile).getByRole("link", { name }).getAttribute("href")).toBe("#scan-workspace");
     }
-    expect(container.querySelector("#web-security")).not.toBeNull();
+    expect(container.querySelector("#scan-workspace")).not.toBeNull();
   });
 
-  it("keeps the four family overview destinations and authorized Web & TLS boundary explicit", () => {
+  it("selects compatible domain tests and requires authorization before active requests", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     render(<App />);
+    await user.type(screen.getByRole("textbox"), "example.com");
+    await user.click(screen.getByRole("button", { name: "Select all" }));
+    expect((screen.getByRole("checkbox", { name: /IP \/ subnet/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Run all tests" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("checkbox", { name: /I own or administer/ }));
+    expect((screen.getByRole("button", { name: "Run all tests" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.type(screen.getByRole("textbox"), "x");
+    expect((screen.getByRole("checkbox", { name: /I own or administer/ }) as HTMLInputElement).checked).toBe(false);
+  });
 
-    const overview = screen.getByRole("heading", { name: "A cohesive assessment workspace." }).closest("section");
-    expect(overview).not.toBeNull();
-    expect(within(overview as HTMLElement).getAllByRole("link")).toHaveLength(4);
-    expect(screen.getByRole("heading", { name: "Inspect the transport edge, then go deeper." })).toBeTruthy();
-    expect(screen.getByText(/No credentials, injection payloads, authorization tests, or business-logic probes/u)).toBeTruthy();
+  it("routes a single DNS lookup from the unified bar without launching other tests", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(lookupResult()));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await user.type(screen.getByRole("textbox"), "example.com");
+    await user.click(screen.getByRole("checkbox", { name: /Email security/ }));
+    await user.click(screen.getByRole("checkbox", { name: /DNS record/ }));
+    await user.click(screen.getByRole("button", { name: "Run selected tests" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/lookup");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: "example.com", type: "A" });
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  });
+
+  it("keeps theme preference across reloads", async () => {
+    localStorage.setItem("cresswell-theme", "light");
+    const user = userEvent.setup();
+    const first = render(<App />);
+    await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("cresswell-theme")).toBe("dark");
+    first.unmount();
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeTruthy();
+    localStorage.removeItem("cresswell-theme");
   });
 });
 

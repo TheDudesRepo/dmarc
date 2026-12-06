@@ -23,7 +23,14 @@ const wranglerConfig = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
 const cloudflareRuntimeShim = fileURLToPath(new URL("../test/cloudflare-runtime-shim.ts", import.meta.url));
 
 const bundle = await build({
-  entryPoints: ["src/worker/index.ts"],
+  // The emulator accepts only actual Worker entrypoints, not the test helper
+  // constants and functions also exported by the implementation module.
+  stdin: {
+    contents: 'export { default } from "./src/worker/index.ts";',
+    resolveDir: process.cwd(),
+    sourcefile: "runtime-smoke-entry.ts",
+    loader: "ts",
+  },
   bundle: true,
   format: "esm",
   platform: "browser",

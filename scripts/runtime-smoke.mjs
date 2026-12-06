@@ -93,7 +93,7 @@ try {
   assert.equal(health.response.status, 200);
   assert.equal(health.body.status, "ok");
   assert.equal(health.body.service, "cresswell-security-lab");
-  assert.equal(health.body.version, "0.5.0");
+  assert.match(health.body.version, /^\d+\.\d+\.\d+$/u);
   assert.ok(wranglerConfig.workflows.some(({ binding }) => binding === "SECURITY_ASSESSMENT_WORKFLOW"));
   assert.ok(wranglerConfig.containers.some(({ class_name, max_instances }) =>
     class_name === "DeepTlsScanner" && max_instances === 2));

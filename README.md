@@ -18,6 +18,7 @@ The current release is an intentionally focused MVP: no accounts, no mailbox acc
 - Checks a small set of common DKIM selectors without claiming that non-discovery means DKIM is absent
 - Provides direct lookup for ten common resource-record types plus the analyzed SPF mode
 - Calculates IPv4/IPv6 networks, ranges, classifications, netmasks, and related values locally; a single global address can receive bounded PTR and Team Cymru DNS evidence
+- Performs dedicated bounded TLS 1.3 post-quantum probes (standardized hybrid and standalone ML-KEM groups, classical control, default negotiation, and five exact cipher suites) using the container OpenSSL through the same validated endpoint proxy. Reports key exchange separately from signature authentication, with explicit unknown and mixed endpoint states. Older TLS cipher coverage remains bounded; no whole-domain or origin readiness is inferred.
 - Runs a version-pinned `testssl.sh` identity, cryptography, compatibility, client-simulation, and safe known-issue profile against as many as four representative public TLS endpoints
 - Runs exactly 20 non-exploitative web checks covering HTTPS, response headers, CORS/method observations, cookie attributes, caching/disclosure, error handling, forms, mixed content, and subresource integrity, cross-referenced to relevant OWASP Top 10 (2025) and WSTG areas
 - Produces deterministic, prioritized findings with raw DNS evidence and guided remediation

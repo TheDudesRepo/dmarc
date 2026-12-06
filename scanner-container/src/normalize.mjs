@@ -106,7 +106,7 @@ const SAFETY_EXCLUSIONS = Object.freeze([
   ["cross-service-drown", "Cross-service DROWN certificate reuse search", ["CVE-2016-0800", "CVE-2016-0703"]],
 ]);
 
-export function normalizeDeepTlsResult({ request, phaseResults, connectionBudget, startedAt, durationMs }) {
+export function normalizeDeepTlsResult({ request, phaseResults, pq, connectionBudget, startedAt, durationMs }) {
   const sections = createEmptySections();
   const usablePhases = [];
   for (const phase of phaseResults) {
@@ -167,11 +167,13 @@ export function normalizeDeepTlsResult({ request, phaseResults, connectionBudget
       outputBytes: finiteNonnegative(phase.outputBytes),
     })),
     sections,
+    ...(pq ? { pq } : {}),
     issues,
     limitations: [
       "This bounded Cresswell grade uses the cresswell-tls-v1 methodology; it is not an SSL Labs grade or a substitute for an exhaustive assessment.",
       "The safe profile is limited to the validated endpoint on TCP port 443 and never follows certificate, OCSP, CRL, AIA, or report links.",
       "BREACH, live revocation lookups, and cross-service certificate searches are explicitly not tested; active Heartbleed, CCS injection, Ticketbleed, and ROBOT probes remain bounded by the same deadline and connection budget.",
+      ...(pq ? ["Dedicated PQ probes share the 128-connection limit; phase process counters describe testssl runners only. TLS 1.2 and older cipher coverage remains bounded."] : []),
       "Results are point-in-time observations. Load balancers and address-specific configurations can differ between endpoints and over time.",
     ],
   };

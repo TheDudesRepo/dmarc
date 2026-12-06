@@ -12,7 +12,7 @@ RUN git clone --depth 1 --branch "${TESTSSL_TAG}" https://github.com/testssl/tes
     && test -f /source/testssl/LICENSE \
     && test -x /source/testssl/testssl.sh
 
-FROM node:24-bookworm-slim
+FROM node:24-trixie-slim
 
 LABEL org.opencontainers.image.title="Cresswell bounded TLS scanner" \
       org.opencontainers.image.description="Fixed-profile testssl.sh TLS evidence service" \
@@ -35,6 +35,8 @@ RUN apt-get update \
       util-linux \
       xxd \
     && rm -rf /var/lib/apt/lists/* \
+    && /usr/bin/openssl version | grep -E "^OpenSSL 3\\.[5-9][0-9]*\\." \
+    && /usr/bin/openssl list -tls-groups -tls1_3 | grep -q X25519MLKEM768 \
     && test -x /usr/bin/prlimit \
     && /usr/bin/prlimit --fsize=393216:393216 -- /usr/bin/true \
     && groupadd --gid 10001 scanner \

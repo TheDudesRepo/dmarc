@@ -510,7 +510,7 @@ interface ScanLaunch {
   authorized: boolean;
 }
 
-function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType, setLookupType, authorized, setAuthorized, onSubmit, error }: {
+function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType, setLookupType, authorized, setAuthorized, onSubmit, error, launch }: {
   target: string;
   setTarget: (target: string) => void;
   selection: ScanKind[];
@@ -521,6 +521,7 @@ function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType,
   setAuthorized: (value: boolean) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   error: string | null;
+  launch: ScanLaunch | null;
 }) {
   const compatible = compatibleScans(target);
   const kind = targetKind(target);
@@ -537,8 +538,17 @@ function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType,
           <label className="unified-label" htmlFor="unified-target">Domain, DNS owner, IP address or CIDR</label>
           <div className="unified-search-row">
             <div className="unified-search-input"><Globe2 aria-hidden="true" /><input id="unified-target" value={target} onChange={event => setTarget(event.target.value)} placeholder="example.com or 8.8.8.8" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} required /></div>
-            <button className="button button-primary" type="submit" disabled={!target.trim() || selected.length === 0 || (selected.includes("web") && !authorized)}><Radar aria-hidden="true" /> {all ? "Run all tests" : "Run selected tests"}</button>
           </div>
+          {selected.includes("web") && <label className="unified-consent" id="unified-consent-label">
+            <input id="unified-consent" type="checkbox" checked={authorized} onChange={event => setAuthorized(event.target.checked)} />
+            <span><strong>I own or administer this hostname, or have explicit permission to assess it.</strong><small>Required before Web, TLS &amp; PQ tests can start. No credentials, injection payloads, authorization tests, or business-logic probes are sent.</small></span>
+          </label>}
+          <div className="unified-run-row">
+            <button className="button button-primary" type="submit" disabled={!target.trim() || selected.length === 0} aria-describedby={selected.includes("web") && !authorized ? "unified-consent-label" : undefined}><Radar aria-hidden="true" /> {all ? "Run all tests" : "Run selected tests"}</button>
+            {selected.includes("web") && !authorized && <p className="unified-run-hint">Confirm authorization above to start the selected tests.</p>}
+          </div>
+          {error && <div role="alert" className="unified-error"><AlertCircle aria-hidden="true" />{error}</div>}
+          {launch && <div className="unified-launch-notice" role="status"><Info aria-hidden="true" /><span>Latest submission: <strong>{launch.target}</strong>. Check the results area for progress, errors or completed findings.</span><a href="#unified-results">View results</a></div>}
           <fieldset className="unified-picker">
             <legend>Tests to run</legend>
             <div className="unified-picker-header"><span>{selected.length} of {compatible.length} compatible tests selected</span><button className="unified-select-all" type="button" onClick={() => setSelection(all ? [] : compatible)}>{all ? "Clear all" : "Select all"}</button></div>
@@ -551,8 +561,7 @@ function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType,
             {selected.includes("dns-record") && <label className="unified-record-type">DNS record type<select aria-label="DNS record type" value={lookupTypes.includes(lookupType as never) ? lookupType : lookupTypes[0]} onChange={event => setLookupType(event.target.value as DnsLookupMode)}>{lookupTypes.map(type => <option key={type} value={type}>{type === "SPF" ? "SPF analyzer" : type}</option>)}</select></label>}
             <p className="unified-scope">All selects compatible tests only. Domains use email, DNS and Web/TLS; IP addresses use network intelligence and PTR; CIDR ranges use network calculations only. DNS surface includes its own record inventory; the exact lookup uses the selected type.</p>
           </fieldset>
-          {selected.includes("web") && <label className="unified-consent"><input type="checkbox" checked={authorized} onChange={event => setAuthorized(event.target.checked)} /><span><strong>I own or administer this hostname, or have explicit permission to assess it.</strong><small>Web, TLS and PQ tests perform bounded active connections. No credentials, injection payloads, authorization tests, or business-logic probes are sent. Other selected tests wait until this authorization is confirmed.</small></span></label>}
-          {error && <div role="alert" className="unified-error"><AlertCircle aria-hidden="true" />{error}</div>}
+
         </form>
         <div className="unified-examples"><span>Try an example</span>{["example.com", "8.8.8.8", "192.168.1.0/24"].map(example => <button key={example} type="button" onClick={() => setTarget(example)}>{example}</button>)}</div>
       </div>
@@ -1507,6 +1516,7 @@ export default function App() {
   const [selection, setSelection] = useState<ScanKind[]>(["email"]);
   const [lookupType, setLookupType] = useState<DnsLookupMode>("A");
   const [authorized, setAuthorized] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [launch, setLaunch] = useState<ScanLaunch | null>(null);
   const launchCounter = useRef(0);
   const [dark, setDark] = useState(() => {
@@ -1580,6 +1590,7 @@ export default function App() {
     const nextCompatible = compatibleScans(value);
     setDomain(value);
     setAuthorized(false);
+    setSubmitError(null);
     setSelection(current => {
       if (!current.length || current.some(test => nextCompatible.includes(test))) return current;
       // Preserve an explicit IP choice while a numeric address is being typed.
@@ -1600,7 +1611,16 @@ export default function App() {
     const target = raw.trim();
     const compatible = compatibleScans(target);
     const chosen = tests.filter(test => compatible.includes(test));
-    if (!target || !chosen.length || (chosen.includes("web") && !consent)) return;
+    if (!target || !chosen.length) {
+      setSubmitError("Enter a target and choose at least one compatible test.");
+      return;
+    }
+    if (chosen.includes("web") && !consent) {
+      setSubmitError("Authorization is required for Web, TLS & PQ. Check the confirmation above the Run button.");
+      document.getElementById("unified-consent")?.focus();
+      return;
+    }
+    setSubmitError(null);
     controllerRef.current?.abort();
     controllerRef.current = null;
     setLoading(false);
@@ -1631,6 +1651,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!launch) return;
+    const frame = window.requestAnimationFrame(() => {
+      const heading = document.getElementById("unified-results");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView?.({ block: "start", behavior: "auto" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [launch]);
+
+  useEffect(() => {
     let robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
     if (!robots) {
       robots = document.createElement("meta");
@@ -1645,11 +1675,11 @@ export default function App() {
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <Header dark={dark} onTheme={() => setDark(value => !value)} onChoose={chooseTest} />
       <main id="main-content">
-        <ScanWorkspace target={domain} setTarget={updateTarget} selection={selection} setSelection={setSelection} lookupType={lookupType} setLookupType={setLookupType} authorized={authorized} setAuthorized={setAuthorized} onSubmit={handleSubmit} error={null} />
+        <ScanWorkspace target={domain} setTarget={updateTarget} selection={selection} setSelection={value => { setSelection(value); setSubmitError(null); }} lookupType={lookupType} setLookupType={setLookupType} authorized={authorized} setAuthorized={value => { setAuthorized(value); setSubmitError(null); }} onSubmit={handleSubmit} error={submitError} launch={launch} />
         {launch && <>
-          <section className="unified-results-heading container" aria-live="polite">
+          <section className="unified-results-heading container" id="unified-results" tabIndex={-1} aria-label="Selected test results">
             <div><div className="eyebrow"><span /> Selected test results</div><h2>{launch.target}</h2></div>
-            <span>{launch.tests.map(test => SCAN_KINDS.find(kind => kind.id === test)?.label).join(" · ")}</span>
+            <span>{launch.tests.map(test => SCAN_KINDS.find(kind => kind.id === test)?.label).join(" · ")}<small>See the status of each selected test below.</small><a href="#scan-workspace">Change tests</a></span>
           </section>
           {launch.tests.includes("email") && <>
             {loading && <LoadingResults domain={launch.target} />}

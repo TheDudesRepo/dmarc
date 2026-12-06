@@ -106,7 +106,9 @@ describe("unified assessment workspace", () => {
     await user.type(screen.getByRole("textbox"), "example.com");
     await user.click(screen.getByRole("button", { name: "Select all" }));
     expect((screen.getByRole("checkbox", { name: /IP \/ subnet/ }) as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Run all tests" }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Run all tests" }));
+    expect(screen.getByRole("alert").textContent).toContain("Authorization is required");
+    expect(fetchMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole("checkbox", { name: /I own or administer/ }));
     expect((screen.getByRole("button", { name: "Run all tests" }) as HTMLButtonElement).disabled).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -127,6 +129,25 @@ describe("unified assessment workspace", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("/api/lookup");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: "example.com", type: "A" });
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  });
+
+  it("starts an authorized Web/TLS assessment from the unified bar and exposes API errors", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({}, 503));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await user.type(screen.getByRole("textbox"), "intel.cresswell.rocks");
+    await user.click(screen.getByRole("checkbox", { name: /Email security/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Web, TLS & PQ/ }));
+    await user.click(screen.getByRole("button", { name: "Run selected tests" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("checkbox", { name: /I own or administer/ }));
+    await user.click(screen.getByRole("button", { name: "Run selected tests" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/security-assessments");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ hostname: "intel.cresswell.rocks", authorizedUse: true });
+    expect(await screen.findByText(/combined security assessment is temporarily unavailable/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View results" })).toBeTruthy();
   });
 
   it("keeps theme preference across reloads", async () => {

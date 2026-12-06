@@ -273,7 +273,7 @@ describe("Worker API boundary", () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.headers.get("ratelimit-remaining")).toBe("2");
+    expect(response.headers.get("ratelimit-remaining")).toBe("12");
     expect(scan).toHaveBeenCalledWith("example.com");
     await expect(response.json()).resolves.toEqual({
       error: "The target resolves to a non-public address.",

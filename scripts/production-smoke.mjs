@@ -25,7 +25,7 @@ const tests = [
   ["email", async () => {
     const result = await request("/api/scan", { domain: "example.com" });
     assert.equal(result.domain, "example.com");
-    assert.ok(Array.isArray(result.checks) && result.checks.length > 0, "Email checks missing");
+    assert.ok(result.checks && ["dmarc","spf","dkim","transport","dns"].every(key => result.checks[key]?.status), "Email checks missing");
   }],
   ["DNS", async () => {
     const result = await request("/api/lookup", { name: "example.com", type: "A" });

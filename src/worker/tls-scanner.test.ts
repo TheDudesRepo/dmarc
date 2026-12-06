@@ -168,7 +168,7 @@ describe("bounded TLS posture scanner", () => {
       throw new TlsProbeError("timeout", "timeout");
     };
 
-    const result = await scanTlsConfiguration("example.com", ["93.184.216.34"], { connector });
+    const result = await scanTlsConfiguration("example.com", ["93.184.216.34"], { connector, now: () => NOW });
 
     expect(result.assessment.status).toBe("partial");
     expect(result.assessment.grade).toBe("A");

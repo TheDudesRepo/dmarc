@@ -227,7 +227,7 @@ describe("combined assessment response validation", () => {
   it("validates combined API errors and rejects malformed quota data", () => {
     expect(isSecurityAssessmentApiError({ error: "Limit reached.", code: "RATE_LIMITED", quota: quota(0) })).toBe(true);
     expect(isSecurityAssessmentApiError({ error: "Missing.", code: "JOB_NOT_FOUND" })).toBe(true);
-    expect(isSecurityAssessmentApiError({ error: "Limit reached.", code: "RATE_LIMITED", quota: { ...quota(0), remaining: 6 } })).toBe(false);
+    expect(isSecurityAssessmentApiError({ error: "Limit reached.", code: "RATE_LIMITED", quota: { ...quota(0), remaining: 16 } })).toBe(false);
     expect(isSecurityAssessmentApiError({ error: "Limit reached.", code: "RATE_LIMITED", quota: { ...quota(0), clientIp: "203.0.113.5" } })).toBe(false);
   });
 });
@@ -462,7 +462,7 @@ describe("combined assessment interactions", () => {
     vi.setSystemTime(new Date("2026-08-16T20:00:00.000Z"));
     const blocked = quota(0, "2026-08-16T20:00:10.000Z");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      error: "This network has used its five combined assessments in the rolling hour.",
+      error: "This network has used its 15 combined assessments in the rolling hour.",
       code: "RATE_LIMITED",
       quota: blocked,
     }, 429, { ...rateHeaders(blocked), "Retry-After": "10" })));
@@ -472,12 +472,12 @@ describe("combined assessment interactions", () => {
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByRole("button", { name: "Run combined assessment" }));
     await flushPromises();
-    expect(screen.getByRole("alert").textContent).toContain("five combined assessments");
-    expect(screen.getByText(/0 of 5 scans remaining/u)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("15 combined assessments");
+    expect(screen.getByText(/0 of 15 scans remaining/u)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Hourly limit reached" }) as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => { vi.advanceTimersByTime(15_000); });
-    expect(screen.getByText(/Limit: 5 combined security assessments/u)).toBeTruthy();
+    expect(screen.getByText(/Limit: 15 combined security assessments/u)).toBeTruthy();
     expect(checkbox.disabled).toBe(false);
   });
 
@@ -493,7 +493,7 @@ describe("combined assessment interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run combined assessment" }));
     await screen.findByRole("alert");
     expect(screen.getByRole("textbox", { name: "Public website hostname" }).getAttribute("aria-invalid")).toBe("false");
-    expect(screen.getByText(/3 of 5 scans remaining/u)).toBeTruthy();
+    expect(screen.getByText(/3 of 15 scans remaining/u)).toBeTruthy();
   });
 
   it("expires a stale nonzero rolling quota without clearing an unrelated scan error", async () => {
@@ -510,10 +510,10 @@ describe("combined assessment interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run combined assessment" }));
     await flushPromises();
 
-    expect(screen.getByText(/3 of 5 scans remaining/u)).toBeTruthy();
+    expect(screen.getByText(/3 of 15 scans remaining/u)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("could not be assessed");
     await act(async () => { vi.advanceTimersByTime(15_000); });
-    expect(screen.getByText(/Limit: 5 combined security assessments/u)).toBeTruthy();
+    expect(screen.getByText(/Limit: 15 combined security assessments/u)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("could not be assessed");
   });
 
@@ -879,7 +879,7 @@ function legacyScanResult(): WebSecurityScanResult {
 }
 
 function quota(remaining: number, resetAt = "2099-08-16T21:00:00.000Z"): WebScanQuota {
-  return { limit: 5, remaining, resetAt, windowSeconds: 3600 };
+  return { limit: 15, remaining, resetAt, windowSeconds: 3600 };
 }
 
 function rateHeaders(value: WebScanQuota): Record<string, string> {

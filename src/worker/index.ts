@@ -25,6 +25,7 @@ import {
   type PollRateLimitDecision,
   type RateLimitDecision,
   RateLimitConfigurationError,
+  WEB_SCAN_LIMIT,
 } from "./rate-limiter";
 import { scanDomain, ScanUpstreamError } from "./scanner";
 import {
@@ -349,7 +350,7 @@ async function handleSecurityAssessmentCreate(
   );
   if (!decision.allowed) {
     return securityAssessmentErrorResponse(
-      "This client has used its five security assessments in the rolling one-hour window.",
+      `This client has used its ${WEB_SCAN_LIMIT} security assessments in the rolling one-hour window.`,
       "RATE_LIMITED",
       429,
       decision.quota,
@@ -547,7 +548,7 @@ async function handleWebSecurity(
   );
   if (!decision.allowed) {
     return webSecurityErrorResponse(
-      "This client has used its five web security scans in the rolling one-hour window.",
+      `This client has used its ${WEB_SCAN_LIMIT} web security scans in the rolling one-hour window.`,
       "RATE_LIMITED",
       429,
       decision.quota,
@@ -827,7 +828,7 @@ function isRateLimitDecision(value: unknown): value is RateLimitDecision {
     || retryAfterSeconds < 0
     || !Array.isArray(candidate.timestamps)
     || candidate.timestamps.length < 1
-    || candidate.timestamps.length > 5
+    || candidate.timestamps.length > WEB_SCAN_LIMIT
     || candidate.timestamps.some((timestamp) => !Number.isInteger(timestamp) || timestamp < 0)
     || candidate.timestamps.some((timestamp, index, values) => index > 0 && timestamp < (values[index - 1] ?? 0))
   ) {
@@ -837,10 +838,10 @@ function isRateLimitDecision(value: unknown): value is RateLimitDecision {
   const quota = candidate.quota;
   if (!(
     quota
-    && quota.limit === 5
+    && quota.limit === WEB_SCAN_LIMIT
     && Number.isInteger(quota.remaining)
     && quota.remaining >= 0
-    && quota.remaining <= 5
+    && quota.remaining <= WEB_SCAN_LIMIT
     && quota.windowSeconds === 3600
     && typeof quota.resetAt === "string"
     && Number.isFinite(Date.parse(quota.resetAt))
@@ -849,10 +850,10 @@ function isRateLimitDecision(value: unknown): value is RateLimitDecision {
   }
 
   const expectedResetAt = new Date((candidate.timestamps[0] ?? 0) + 3_600_000).toISOString();
-  return quota.remaining === 5 - candidate.timestamps.length
+  return quota.remaining === WEB_SCAN_LIMIT - candidate.timestamps.length
     && quota.resetAt === expectedResetAt
     && (candidate.allowed ? retryAfterSeconds === 0 : retryAfterSeconds >= 1)
-    && (candidate.allowed || candidate.timestamps.length === 5);
+    && (candidate.allowed || candidate.timestamps.length === WEB_SCAN_LIMIT);
 }
 
 function hasExactObjectKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {

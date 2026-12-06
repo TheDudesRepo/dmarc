@@ -1,7 +1,7 @@
-import type { WebScanQuota } from "../shared/types";
+import { WEB_SCAN_HOURLY_LIMIT, type WebScanQuota } from "../shared/types";
 import { calculateIpNetwork, IpToolsValidationError } from "./ip-tools";
 
-export const WEB_SCAN_LIMIT = 5 as const;
+export const WEB_SCAN_LIMIT = WEB_SCAN_HOURLY_LIMIT;
 export const WEB_SCAN_WINDOW_MS = 60 * 60 * 1_000;
 export const SECURITY_ASSESSMENT_POLL_LIMIT = 60 as const;
 export const SECURITY_ASSESSMENT_POLL_WINDOW_MS = 60 * 1_000;
@@ -149,7 +149,7 @@ export function evaluateSecurityAssessmentPollWindow(
 /**
  * One SQLite-backed Durable Object instance is addressed by a digest of one
  * Cloudflare-authenticated client IP. Synchronous SQL keeps each decision
- * serialized and makes the rolling five-per-hour limit durable across isolates.
+ * serialized and makes the rolling fifteen-per-hour limit durable across isolates.
  */
 export class WebScanRateLimiter {
   private readonly storage: DurableObjectStorage;

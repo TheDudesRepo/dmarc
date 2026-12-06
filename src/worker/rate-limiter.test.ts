@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("web security scan rolling rate limit", () => {
-  it("allows exactly five events in the preceding hour and denies the sixth", () => {
+  it("allows exactly fifteen events in the preceding hour and denies the sixteenth", () => {
     const start = Date.UTC(2026, 7, 16, 12, 0, 0);
     let timestamps: number[] = [];
 
@@ -32,12 +32,12 @@ describe("web security scan rolling rate limit", () => {
     expect(denied.allowed).toBe(false);
     expect(denied.timestamps).toEqual(timestamps);
     expect(denied.quota).toEqual({
-      limit: 5,
+      limit: 15,
       remaining: 0,
       resetAt: new Date(start + WEB_SCAN_WINDOW_MS).toISOString(),
       windowSeconds: 3600,
     });
-    expect(denied.retryAfterSeconds).toBe(3_595);
+    expect(denied.retryAfterSeconds).toBe(3_585);
   });
 
   it("uses a true rolling boundary and expires an event exactly one hour old", () => {
@@ -60,11 +60,11 @@ describe("web security scan rolling rate limit", () => {
       now - 1_000,
       now,
     ]);
-    expect(decision.quota.remaining).toBe(0);
+    expect(decision.quota.remaining).toBe(10);
     expect(decision.quota.resetAt).toBe(new Date(now + 1).toISOString());
   });
 
-  it("discards invalid and future storage rows and retains only the newest five valid rows", () => {
+  it("discards invalid and future storage rows and retains only the newest fifteen valid rows", () => {
     const now = Date.UTC(2026, 7, 16, 14, 0, 0);
     const decision = evaluateWebScanWindow([
       Number.NaN,
@@ -73,23 +73,14 @@ describe("web security scan rolling rate limit", () => {
       -1,
       now + 1,
       now - WEB_SCAN_WINDOW_MS,
-      now - 10_000,
-      now - 9_000,
-      now - 8_000,
-      now - 7_000,
-      now - 6_000,
-      now - 5_000,
+      ...Array.from({ length: 16 }, (_, i) => now - (20 - i) * 1_000),
     ], now);
 
     expect(decision.allowed).toBe(false);
     expect(decision.timestamps).toEqual([
-      now - 9_000,
-      now - 8_000,
-      now - 7_000,
-      now - 6_000,
-      now - 5_000,
+      ...Array.from({ length: 15 }, (_, i) => now - (19 - i) * 1_000),
     ]);
-    expect(decision.retryAfterSeconds).toBe(3_591);
+    expect(decision.retryAfterSeconds).toBe(3_581);
   });
 });
 

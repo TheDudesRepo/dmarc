@@ -80,7 +80,7 @@ describe("Worker API boundary", () => {
       scanWebSecurity: scan,
       consumeWebScanQuota: async () => ({
         allowed: true,
-        quota: { limit: 5, remaining: 4, resetAt, windowSeconds: 3600 },
+        quota: { limit: 15, remaining: 14, resetAt, windowSeconds: 3600 },
         retryAfterSeconds: 0,
         timestamps: [Date.parse("2026-08-16T14:30:00.250Z")],
       }),
@@ -103,13 +103,13 @@ describe("Worker API boundary", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("ratelimit-limit")).toBe("5");
-    expect(response.headers.get("ratelimit-remaining")).toBe("4");
+    expect(response.headers.get("ratelimit-limit")).toBe("15");
+    expect(response.headers.get("ratelimit-remaining")).toBe("14");
     expect(response.headers.get("ratelimit-reset")).toBe("3600");
     expect(scan).toHaveBeenCalledWith("example.com");
     await expect(response.json()).resolves.toEqual(expect.objectContaining({
       hostname: "example.com",
-      quota: { limit: 5, remaining: 4, resetAt, windowSeconds: 3600 },
+      quota: { limit: 15, remaining: 14, resetAt, windowSeconds: 3600 },
     }));
   });
 
@@ -121,9 +121,9 @@ describe("Worker API boundary", () => {
       scanWebSecurity: scan,
       consumeWebScanQuota: async () => ({
         allowed: false,
-        quota: { limit: 5, remaining: 0, resetAt, windowSeconds: 3600 },
+        quota: { limit: 15, remaining: 0, resetAt, windowSeconds: 3600 },
         retryAfterSeconds: 725,
-        timestamps: [1, 2, 3, 4, 5],
+        timestamps: Array.from({ length: 15 }, (_, i) => i + 1),
       }),
       now: () => now,
     });
@@ -141,15 +141,15 @@ describe("Worker API boundary", () => {
     );
 
     expect(response.status).toBe(429);
-    expect(response.headers.get("ratelimit-limit")).toBe("5");
+    expect(response.headers.get("ratelimit-limit")).toBe("15");
     expect(response.headers.get("ratelimit-remaining")).toBe("0");
     expect(response.headers.get("ratelimit-reset")).toBe("725");
     expect(response.headers.get("retry-after")).toBe("725");
     expect(scan).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toEqual({
-      error: "This client has used its five web security scans in the rolling one-hour window.",
+      error: "This client has used its 15 web security scans in the rolling one-hour window.",
       code: "RATE_LIMITED",
-      quota: { limit: 5, remaining: 0, resetAt, windowSeconds: 3600 },
+      quota: { limit: 15, remaining: 0, resetAt, windowSeconds: 3600 },
     });
   });
 
@@ -254,7 +254,7 @@ describe("Worker API boundary", () => {
       scanWebSecurity: scan,
       consumeWebScanQuota: async () => ({
         allowed: true,
-        quota: { limit: 5, remaining: 2, resetAt, windowSeconds: 3600 },
+        quota: { limit: 15, remaining: 12, resetAt, windowSeconds: 3600 },
         retryAfterSeconds: 0,
         timestamps: [1, 2, 3],
       }),
@@ -278,7 +278,7 @@ describe("Worker API boundary", () => {
     await expect(response.json()).resolves.toEqual({
       error: "The target resolves to a non-public address.",
       code: "UNSAFE_TARGET",
-      quota: { limit: 5, remaining: 2, resetAt, windowSeconds: 3600 },
+      quota: { limit: 15, remaining: 12, resetAt, windowSeconds: 3600 },
     });
   });
 

@@ -185,8 +185,10 @@ export interface TlsAssessment {
   limitations: string[];
 }
 
+export const WEB_SCAN_HOURLY_LIMIT = 15 as const;
+
 export interface WebScanQuota {
-  limit: 5;
+  limit: typeof WEB_SCAN_HOURLY_LIMIT;
   remaining: number;
   resetAt: string;
   windowSeconds: 3600;

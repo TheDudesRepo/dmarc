@@ -10,7 +10,7 @@ import { UnsafeScanTargetError } from "./target-safety";
 const resetAt = "2026-08-16T13:00:00.000Z";
 const quotaDecision: RateLimitDecision = {
   allowed: true,
-  quota: { limit: 5, remaining: 4, resetAt, windowSeconds: 3600 },
+  quota: { limit: 15, remaining: 14, resetAt, windowSeconds: 3600 },
   retryAfterSeconds: 0,
   timestamps: [Date.parse("2026-08-16T12:00:00.000Z")],
 };
@@ -39,7 +39,7 @@ describe("combined security assessment API", () => {
     expect(response.status).toBe(202);
     expect(response.headers.get("location")).toBe(`/api/security-assessments/${queuedJob().jobId}`);
     expect(response.headers.get("retry-after")).toBe("2");
-    expect(response.headers.get("ratelimit-remaining")).toBe("4");
+    expect(response.headers.get("ratelimit-remaining")).toBe("14");
     expect(body).toEqual(expect.objectContaining({
       jobId: queuedJob().jobId,
       status: "queued",
@@ -125,9 +125,9 @@ describe("combined security assessment API", () => {
     const worker = createWorker({
       consumeWebScanQuota: async () => ({
         allowed: false,
-        quota: { limit: 5, remaining: 0, resetAt, windowSeconds: 3600 },
+        quota: { limit: 15, remaining: 0, resetAt, windowSeconds: 3600 },
         retryAfterSeconds: 120,
-        timestamps: [1, 2, 3, 4, 5],
+        timestamps: Array.from({ length: 15 }, (_, i) => i + 1),
       }),
       resolvePublicHost: resolve,
     });

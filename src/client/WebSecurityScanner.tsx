@@ -57,6 +57,7 @@ import type {
 } from "../shared/types";
 import {
   SECURITY_ASSESSMENT_DISCLAIMER,
+  WEB_SCAN_HOURLY_LIMIT,
   SECURITY_ASSESSMENT_DISCLAIMER_VERSION,
   WEB_SECURITY_DISCLAIMER,
 } from "../shared/types";
@@ -581,7 +582,7 @@ export function WebSecurityScanner({ suggestedDomain, launch }: WebSecurityScann
             <div>
               <strong>Authorized-use notice · version {SECURITY_ASSESSMENT_DISCLAIMER_VERSION}</strong>
               <p>{SECURITY_ASSESSMENT_DISCLAIMER}</p>
-              <small>Shared networks share the five-scan hourly quota.</small>
+              <small>Shared networks share the {WEB_SCAN_HOURLY_LIMIT}-scan hourly quota.</small>
             </div>
           </div>
 
@@ -1979,11 +1980,11 @@ function formatCertificateValidity(certificate: TlsCertificateSummary): string {
 }
 
 function quotaText(quota: WebScanQuota | null, blocked: boolean, now: number): string {
-  if (!quota) return "Limit: 5 combined security assessments per public IP address in each rolling hour.";
+  if (!quota) return `Limit: ${WEB_SCAN_HOURLY_LIMIT} combined security assessments per public IP address in each rolling hour.`;
   const reset = new Date(quota.resetAt);
   if (blocked) {
     const minutes = Math.max(1, Math.ceil((reset.getTime() - now) / 60_000));
-    return `0 of 5 scans remaining. The next scan becomes available in about ${minutes} minute${minutes === 1 ? "" : "s"} (${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}).`;
+    return `0 of ${quota.limit} scans remaining. The next scan becomes available in about ${minutes} minute${minutes === 1 ? "" : "s"} (${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}).`;
   }
   return `${quota.remaining} of ${quota.limit} scans remaining. The next used slot expires at ${reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
 }
@@ -1997,13 +1998,13 @@ function quotaFromHeaders(headers: Headers): WebScanQuota | null {
   const limit = Number(headers.get("RateLimit-Limit"));
   const remaining = Number(headers.get("RateLimit-Remaining"));
   const rawReset = headers.get("RateLimit-Reset");
-  if (limit !== 5 || !Number.isInteger(remaining) || remaining < 0 || remaining > 5 || !rawReset) return null;
+  if (limit !== WEB_SCAN_HOURLY_LIMIT || !Number.isInteger(remaining) || remaining < 0 || remaining > WEB_SCAN_HOURLY_LIMIT || !rawReset) return null;
   try {
     const resetDelaySeconds = Number(rawReset);
     if (!Number.isInteger(resetDelaySeconds) || resetDelaySeconds < 0) return null;
     const resetAt = new Date(Date.now() + resetDelaySeconds * 1_000).toISOString();
     return isQuota({ limit, remaining, resetAt, windowSeconds: 3600 })
-      ? { limit: 5, remaining, resetAt, windowSeconds: 3600 }
+      ? { limit: WEB_SCAN_HOURLY_LIMIT, remaining, resetAt, windowSeconds: 3600 }
       : null;
   } catch {
     return null;
@@ -2581,8 +2582,8 @@ function isCertificate(value: unknown): value is TlsCertificateSummary {
 function isQuota(value: unknown): value is WebScanQuota {
   return isObject(value)
     && hasExactKeys(value, ["limit", "remaining", "resetAt", "windowSeconds"])
-    && value.limit === 5
-    && isInteger(value.remaining, 0, 5)
+    && value.limit === WEB_SCAN_HOURLY_LIMIT
+    && isInteger(value.remaining, 0, WEB_SCAN_HOURLY_LIMIT)
     && isIsoDate(value.resetAt)
     && value.windowSeconds === 3600;
 }

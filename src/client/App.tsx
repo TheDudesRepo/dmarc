@@ -1,5 +1,7 @@
 import {
   AlertCircle,
+  Moon,
+  Sun,
   AlertTriangle,
   ArrowRight,
   BadgeCheck,
@@ -8,17 +10,14 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleHelp,
-  Clock3,
   Code2,
   Copy,
-  Database,
   ExternalLink,
   FileSearch,
   Globe2,
   Info,
   KeyRound,
   LoaderCircle,
-  LockKeyhole,
   MailCheck,
   Menu,
   Network,
@@ -51,7 +50,6 @@ import { DnsSurfaceScanner } from "./DnsSurfaceScanner";
 import { IpNetworkTool } from "./IpNetworkTool";
 import { WebSecurityScanner } from "./WebSecurityScanner";
 
-const EXAMPLE_DOMAINS = ["google.com", "github.com", "cloudflare.com"];
 
 export const DNS_LOOKUP_TYPES: readonly DnsLookupType[] = [
   "A",
@@ -435,7 +433,7 @@ const severityIcons: Record<FindingSeverity, ReactNode> = {
 };
 
 function scrollToScanner() {
-  document.getElementById("email-security")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("scan-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function Brand() {
@@ -449,232 +447,114 @@ function Brand() {
   );
 }
 
-function Header() {
+function Header({ dark, onTheme, onChoose }: { dark: boolean; onTheme: () => void; onChoose: (kind: ScanKind) => void }) {
   return (
     <header className="site-header">
       <div className="container header-inner">
         <Brand />
         <nav className="desktop-nav" aria-label="Primary navigation">
-          <a href="#email-security">Email Security</a>
-          <a href="#dns-intelligence">DNS &amp; OSINT</a>
-          <a href="#network-intelligence">Network Intelligence</a>
-          <a href="#web-security">Web &amp; TLS</a>
+          <a href="#scan-workspace" onClick={() => onChoose("email")}>Email Security</a>
+          <a href="#scan-workspace" onClick={() => onChoose("dns-surface")}>DNS &amp; OSINT</a>
+          <a href="#scan-workspace" onClick={() => onChoose("network")}>Network Intelligence</a>
+          <a href="#scan-workspace" onClick={() => onChoose("web")}>Web &amp; TLS</a>
           <a href="#methodology">Methodology</a>
         </nav>
         <details className="mobile-nav">
           <summary><Menu aria-hidden="true" /> Explore</summary>
           <nav aria-label="Mobile navigation">
-            <a href="#email-security" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Email Security</a>
-            <a href="#dns-intelligence" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>DNS &amp; OSINT</a>
-            <a href="#network-intelligence" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Network Intelligence</a>
-            <a href="#web-security" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Web &amp; TLS</a>
+            <a href="#scan-workspace" onClick={(event) => { onChoose("email"); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Email Security</a>
+            <a href="#scan-workspace" onClick={(event) => { onChoose("dns-surface"); event.currentTarget.closest("details")?.removeAttribute("open"); }}>DNS &amp; OSINT</a>
+            <a href="#scan-workspace" onClick={(event) => { onChoose("network"); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Network Intelligence</a>
+            <a href="#scan-workspace" onClick={(event) => { onChoose("web"); event.currentTarget.closest("details")?.removeAttribute("open"); }}>Web &amp; TLS</a>
             <a href="#methodology" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Methodology</a>
           </nav>
         </details>
-        <button className="button button-small button-quiet" type="button" onClick={scrollToScanner}>
-          Start assessment <ArrowRight aria-hidden="true" />
-        </button>
+        <button className="theme-toggle" type="button" aria-pressed={dark} onClick={onTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}<span>{dark ? "Light" : "Dark"}</span></button>
       </div>
     </header>
   );
 }
 
-interface ScanFormProps {
-  domain: string;
-  onDomainChange: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  loading: boolean;
-  compact?: boolean;
+type ScanKind = "email" | "dns-record" | "dns-surface" | "network" | "web";
+const SCAN_KINDS: readonly { id: ScanKind; label: string; description: string }[] = [
+  { id: "email", label: "Email security", description: "DMARC, SPF, DKIM and mail transport" },
+  { id: "dns-record", label: "DNS record", description: "Exact record lookup or SPF analysis" },
+  { id: "dns-surface", label: "DNS & OSINT", description: "DNS inventory and bounded host discovery" },
+  { id: "network", label: "IP / subnet", description: "Network arithmetic, PTR and routing evidence" },
+  { id: "web", label: "Web, TLS & PQ", description: "Authorized HTTP, TLS and post-quantum assessment" },
+];
+
+export function targetKind(raw: string): "address" | "network" | "owner" | "hostname" {
+  const value = raw.trim();
+  const ip = (v: string) => /^(?:\d{1,3}\.){3}\d{1,3}$/u.test(v) || (v.includes(":") && /^[0-9a-f:.]+$/iu.test(v));
+  if (ip(value)) return "address";
+  if (ip(value.split(/[\/\s]+/u)[0] ?? "") && /[\/\s]/u.test(value)) return "network";
+  if (value.includes("_") || /\.(?:in-addr|ip6)\.arpa\.?$/iu.test(value)) return "owner";
+  return "hostname";
 }
 
-function ScanForm({ domain, onDomainChange, onSubmit, loading, compact = false }: ScanFormProps) {
-  return (
-    <form className={`scan-form ${compact ? "scan-form-compact" : ""}`} onSubmit={onSubmit}>
-      <label htmlFor={compact ? "domain-results" : "domain"} className="sr-only">
-        Domain name
-      </label>
-      <div className="input-wrap">
-        <Globe2 aria-hidden="true" />
-        <input
-          id={compact ? "domain-results" : "domain"}
-          name="domain"
-          type="text"
-          inputMode="url"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck="false"
-          value={domain}
-          onChange={(event) => onDomainChange(event.target.value)}
-          placeholder="yourcompany.com"
-          aria-describedby={compact ? undefined : "domain-help"}
-          disabled={loading}
-          required
-        />
-      </div>
-      <button className="button button-primary scan-button" type="submit" disabled={loading || !domain.trim()}>
-        {loading ? (
-          <>
-            <LoaderCircle className="spin" aria-hidden="true" /> Scanning
-          </>
-        ) : (
-          <>
-            <Radar aria-hidden="true" /> Scan domain
-          </>
-        )}
-      </button>
-    </form>
-  );
+export function compatibleScans(raw: string): ScanKind[] {
+  if (!raw.trim()) return SCAN_KINDS.map(test => test.id);
+  const kind = targetKind(raw);
+  if (kind === "address") return ["dns-record", "network"];
+  if (kind === "network") return ["network"];
+  if (kind === "owner") return ["dns-record"];
+  return ["email", "dns-record", "dns-surface", "web"];
 }
 
-function Hero({
-  domain,
-  setDomain,
-  onSubmit,
-  loading,
-  error,
-}: {
-  domain: string;
-  setDomain: (value: string) => void;
+interface ScanLaunch {
+  id: number;
+  target: string;
+  tests: ScanKind[];
+  lookupType: DnsLookupMode;
+  authorized: boolean;
+}
+
+function ScanWorkspace({ target, setTarget, selection, setSelection, lookupType, setLookupType, authorized, setAuthorized, onSubmit, error }: {
+  target: string;
+  setTarget: (target: string) => void;
+  selection: ScanKind[];
+  setSelection: (selection: ScanKind[]) => void;
+  lookupType: DnsLookupMode;
+  setLookupType: (value: DnsLookupMode) => void;
+  authorized: boolean;
+  setAuthorized: (value: boolean) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  loading: boolean;
   error: string | null;
 }) {
+  const compatible = compatibleScans(target);
+  const kind = targetKind(target);
+  const selected = compatible.filter(id => selection.includes(id));
+  const all = compatible.every(id => selected.includes(id));
+  const lookupTypes = kind === "address" ? ["PTR"] as const : kind === "owner" && /\.(?:in-addr|ip6)\.arpa\.?$/iu.test(target.trim()) ? DNS_LOOKUP_MODES : DNS_LOOKUP_MODES.filter(type => type !== "PTR");
   return (
-    <section className="hero" id="email-security">
-      <div className="hero-grid" aria-hidden="true" />
-      <div className="orb orb-one" aria-hidden="true" />
-      <div className="orb orb-two" aria-hidden="true" />
-      <div className="container hero-inner">
-        <div className="eyebrow"><span /> Cresswell Security Lab · public-surface assessment</div>
-        <h1>See what the <em>internet sees.</em></h1>
-        <p className="hero-copy">
-          Measure the public security posture of a hostname across email authentication, DNS and OSINT,
-          network intelligence, and web transport. Every result separates direct tests, bounded inferences,
-          and evidence the platform could not observe.
-        </p>
-        <div className="hero-family-label"><MailCheck aria-hidden="true" /><span><strong>Email Security quick assessment</strong><small>Start with DMARC, SPF, discoverable DKIM, DNS health, and mail transport policy.</small></span></div>
-        <div className="hero-scanner">
-          <ScanForm
-            domain={domain}
-            onDomainChange={setDomain}
-            onSubmit={onSubmit}
-            loading={loading}
-          />
-          <div className="scan-meta" id="domain-help">
-            <span><LockKeyhole aria-hidden="true" /> No account required</span>
-            <span><Clock3 aria-hidden="true" /> Usually under 10 seconds</span>
-            <span><Database aria-hidden="true" /> Public evidence</span>
+    <section className="unified-hero" id="scan-workspace" aria-labelledby="workspace-title">
+      <div className="container unified-workspace">
+        <div className="eyebrow"><span /> Cresswell Security Lab</div>
+        <h1 id="workspace-title">See what the <em>internet sees.</em></h1>
+        <p className="unified-intro">One target. Select the tests you need. Get clear security findings, exact evidence and prioritized next steps.</p>
+        <form className="unified-scan-card" onSubmit={onSubmit}>
+          <label className="unified-label" htmlFor="unified-target">Domain, DNS owner, IP address or CIDR</label>
+          <div className="unified-search-row">
+            <div className="unified-search-input"><Globe2 aria-hidden="true" /><input id="unified-target" value={target} onChange={event => setTarget(event.target.value)} placeholder="example.com or 8.8.8.8" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} required /></div>
+            <button className="button button-primary" type="submit" disabled={!target.trim() || selected.length === 0 || (selected.includes("web") && !authorized)}><Radar aria-hidden="true" /> {all ? "Run all tests" : "Run selected tests"}</button>
           </div>
-          {error && (
-            <div className="form-error" role="alert">
-              <AlertCircle aria-hidden="true" />
-              <span>{error}</span>
+          <fieldset className="unified-picker">
+            <legend>Tests to run</legend>
+            <div className="unified-picker-header"><span>{selected.length} of {compatible.length} compatible tests selected</span><button className="unified-select-all" type="button" onClick={() => setSelection(all ? [] : compatible)}>{all ? "Clear all" : "Select all"}</button></div>
+            <div className="unified-test-grid">
+              {SCAN_KINDS.map(test => <label className="unified-test-option" key={test.id} data-selected={selected.includes(test.id)}>
+                <input type="checkbox" checked={selected.includes(test.id)} disabled={!compatible.includes(test.id)} onChange={event => setSelection(event.target.checked ? [...selected, test.id] : selected.filter(id => id !== test.id))} />
+                <span><strong>{test.label}</strong><small>{test.description}</small></span>
+              </label>)}
             </div>
-          )}
-        </div>
-        <div className="examples" aria-label="Example domains">
-          <span>Try an example</span>
-          {EXAMPLE_DOMAINS.map((example) => (
-            <button key={example} type="button" onClick={() => setDomain(example)} disabled={loading}>
-              {example}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="container proof-strip" aria-label="Checks included">
-        <span><MailCheck aria-hidden="true" /> Email Security</span>
-        <span><Globe2 aria-hidden="true" /> DNS &amp; OSINT</span>
-        <span><Network aria-hidden="true" /> Network Intelligence</span>
-        <span><ShieldCheck aria-hidden="true" /> Web &amp; TLS</span>
-        <span><FileSearch aria-hidden="true" /> Evidence-first reports</span>
-      </div>
-    </section>
-  );
-}
-
-const SECURITY_FAMILIES = [
-  {
-    href: "#email-security",
-    icon: <MailCheck />,
-    number: "01",
-    title: "Email Security",
-    copy: "DMARC, SPF, discoverable DKIM, MX, MTA-STS, TLS reporting, and enforcement readiness.",
-    badge: "Passive DNS",
-  },
-  {
-    href: "#dns-intelligence",
-    icon: <Globe2 />,
-    number: "02",
-    title: "DNS & OSINT",
-    copy: "Record exploration, bounded SPF expansion, service discovery, and a mapped public DNS surface.",
-    badge: "Passive-style",
-  },
-  {
-    href: "#network-intelligence",
-    icon: <Network />,
-    number: "03",
-    title: "Network Intelligence",
-    copy: "Address classification, subnet arithmetic, reverse DNS, routing-origin evidence, and scope context.",
-    badge: "Local + DNS",
-  },
-  {
-    href: "#web-security",
-    icon: <ShieldCheck />,
-    number: "04",
-    title: "Web & TLS",
-    copy: "Authorized endpoint TLS analysis plus 20 OWASP-aligned browser and HTTP configuration checks.",
-    badge: "Authorized active",
-  },
-] as const;
-
-function SecurityFamilies() {
-  return (
-    <section className="security-families" aria-labelledby="security-families-title">
-      <div className="container">
-        <div className="security-families-heading">
-          <div><div className="eyebrow"><span /> One public surface, four lenses</div><h2 id="security-families-title">A cohesive assessment workspace.</h2></div>
-          <p>Move from a broad hostname to the exact evidence you need. Each family keeps its own safety boundary and explains what was measured.</p>
-        </div>
-        <div className="security-family-grid">
-          {SECURITY_FAMILIES.map((family) => (
-            <a href={family.href} key={family.title}>
-              <span className="family-number">{family.number}</span>
-              <span className="family-icon" aria-hidden="true">{family.icon}</span>
-              <small>{family.badge}</small>
-              <h3>{family.title}</h3>
-              <p>{family.copy}</p>
-              <strong>Open workspace <ArrowRight aria-hidden="true" /></strong>
-            </a>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function FamilyIntro({
-  id,
-  number,
-  icon,
-  eyebrow,
-  title,
-  copy,
-  badges,
-}: {
-  id: string;
-  number: string;
-  icon: ReactNode;
-  eyebrow: string;
-  title: string;
-  copy: string;
-  badges: string[];
-}) {
-  return (
-    <section className="family-intro" id={id} aria-labelledby={`${id}-title`}>
-      <div className="container family-intro-inner">
-        <div className="family-intro-index"><span>{number}</span>{icon}</div>
-        <div><div className="eyebrow"><span /> {eyebrow}</div><h2 id={`${id}-title`}>{title}</h2><p>{copy}</p></div>
-        <div className="family-intro-badges">{badges.map((badge) => <span key={badge}>{badge}</span>)}</div>
+            {selected.includes("dns-record") && <label className="unified-record-type">DNS record type<select aria-label="DNS record type" value={lookupTypes.includes(lookupType as never) ? lookupType : lookupTypes[0]} onChange={event => setLookupType(event.target.value as DnsLookupMode)}>{lookupTypes.map(type => <option key={type} value={type}>{type === "SPF" ? "SPF analyzer" : type}</option>)}</select></label>}
+            <p className="unified-scope">All selects compatible tests only. Domains use email, DNS and Web/TLS; IP addresses use network intelligence and PTR; CIDR ranges use network calculations only. DNS surface includes its own record inventory; the exact lookup uses the selected type.</p>
+          </fieldset>
+          {selected.includes("web") && <label className="unified-consent"><input type="checkbox" checked={authorized} onChange={event => setAuthorized(event.target.checked)} /><span><strong>I own or administer this hostname, or have explicit permission to assess it.</strong><small>Web, TLS and PQ tests perform bounded active connections. No credentials, injection payloads, authorization tests, or business-logic probes are sent. Other selected tests wait until this authorization is confirmed.</small></span></label>}
+          {error && <div role="alert" className="unified-error"><AlertCircle aria-hidden="true" />{error}</div>}
+        </form>
+        <div className="unified-examples"><span>Try an example</span>{["example.com", "8.8.8.8", "192.168.1.0/24"].map(example => <button key={example} type="button" onClick={() => setTarget(example)}>{example}</button>)}</div>
       </div>
     </section>
   );
@@ -976,17 +856,9 @@ function EnforcementPath({ posture }: { posture: ScanResult["posture"] }) {
 
 function Results({
   result,
-  domain,
-  setDomain,
-  onSubmit,
-  loading,
   error,
 }: {
   result: ScanResult;
-  domain: string;
-  setDomain: (value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  loading: boolean;
   error: string | null;
 }) {
   const criticalCount = result.findings.filter((finding) => finding.severity === "critical").length;
@@ -1001,7 +873,7 @@ function Results({
             <h2>{result.domain}</h2>
             <p>Public DNS snapshot · {new Date(result.scannedAt).toLocaleString()} · {(result.durationMs / 1000).toFixed(1)}s</p>
           </div>
-          <ScanForm compact domain={domain} onDomainChange={setDomain} onSubmit={onSubmit} loading={loading} />
+          <a className="unified-back-link" href="#scan-workspace">Change tests or rescan <ArrowRight aria-hidden="true" /></a>
         </div>
         {error && (
           <div className="form-error results-error" role="alert">
@@ -1162,7 +1034,7 @@ function SpfAnalysisPanel({ analysis }: { analysis: SpfLookupAnalysis }) {
   );
 }
 
-export function AdvancedDnsExplorer({ suggestedDomain }: { suggestedDomain: string }) {
+export function AdvancedDnsExplorer({ suggestedDomain, launch }: { suggestedDomain: string; launch?: { target: string; type: DnsLookupMode } }) {
   const [lookupType, setLookupType] = useState<DnsLookupMode>("A");
   const [lookupInput, setLookupInput] = useState("");
   const [hasEditedInput, setHasEditedInput] = useState(false);
@@ -1241,9 +1113,15 @@ export function AdvancedDnsExplorer({ suggestedDomain }: { suggestedDomain: stri
     }
   }
 
-  async function runLookup(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = lookupInput.trim();
+  useEffect(() => {
+    if (!launch) return;
+    const timer = window.setTimeout(() => void runLookup(undefined, launch.target, launch.type), 0);
+    return () => window.clearTimeout(timer);
+  }, [launch?.target, launch?.type]);
+
+  async function runLookup(event?: FormEvent<HTMLFormElement>, rawInput = lookupInput, requestedType = lookupType) {
+    event?.preventDefault();
+    const name = rawInput.trim();
     if (!name) return;
 
     lookupControllerRef.current?.abort();
@@ -1251,7 +1129,8 @@ export function AdvancedDnsExplorer({ suggestedDomain }: { suggestedDomain: stri
     lookupControllerRef.current = controller;
     const requestVersion = lookupRequestVersionRef.current + 1;
     lookupRequestVersionRef.current = requestVersion;
-    const requestedType = lookupType;
+    setLookupType(requestedType);
+    setLookupInput(name);
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
     setLookupLoading(true);
     setLookupError(null);
@@ -1331,7 +1210,7 @@ export function AdvancedDnsExplorer({ suggestedDomain }: { suggestedDomain: stri
         </div>
 
         <div className="dns-explorer-card">
-          <form className="dns-lookup-form" onSubmit={(event) => void runLookup(event)}>
+          {!launch && <><form className="dns-lookup-form" onSubmit={(event) => void runLookup(event)}>
             <div className="dns-lookup-field dns-type-field">
               <label htmlFor="dns-lookup-type">Record type</label>
               <select
@@ -1399,6 +1278,8 @@ export function AdvancedDnsExplorer({ suggestedDomain }: { suggestedDomain: stri
               )}
             </div>
           </div>
+
+          </>}
 
           {lookupError && (
             <div className="dns-lookup-error" role="alert">
@@ -1562,7 +1443,7 @@ function Methodology() {
     [<Waypoints />, "Standards aligned", "Email, DNS, network, HTTP, OWASP, and TLS language follows the relevant standards without claiming compliance."],
   ] as const;
   return (
-    <section className="methodology-section" id="methodology">
+    <section className="methodology-section" id="methodology-detail">
       <div className="container methodology-grid">
         <div>
           <div className="eyebrow"><span /> Methodology</div>
@@ -1623,6 +1504,19 @@ export default function App() {
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const initialScanStarted = useRef(false);
+  const [selection, setSelection] = useState<ScanKind[]>(["email"]);
+  const [lookupType, setLookupType] = useState<DnsLookupMode>("A");
+  const [authorized, setAuthorized] = useState(false);
+  const [launch, setLaunch] = useState<ScanLaunch | null>(null);
+  const launchCounter = useRef(0);
+  const [dark, setDark] = useState(() => {
+    try { const saved = localStorage.getItem("cresswell-theme"); if (saved === "dark" || saved === "light") return saved === "dark"; } catch { /* Storage may be blocked. */ }
+    return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    try { localStorage.setItem("cresswell-theme", dark ? "dark" : "light"); } catch { /* Theme still works for this session. */ }
+  }, [dark]);
   const controllerRef = useRef<AbortController | null>(null);
 
   async function runScan(rawDomain: string) {
@@ -1663,12 +1557,11 @@ export default function App() {
       }
 
       if (controllerRef.current !== controller) return;
-      setDomain(payload.domain);
       setResult(payload);
       const url = new URL(window.location.href);
       url.searchParams.set("domain", payload.domain);
       window.history.replaceState({}, "", url);
-      window.setTimeout(() => document.getElementById("results")?.scrollIntoView({ behavior: "smooth" }), 100);
+
     } catch (scanError) {
       if (controllerRef.current !== controller) return;
       if (scanError instanceof DOMException && scanError.name === "AbortError") {
@@ -1676,16 +1569,55 @@ export default function App() {
       } else {
         setError(scanError instanceof Error ? scanError.message : "The scan could not be completed.");
       }
-      if (!result) window.setTimeout(scrollToScanner, 50);
+
     } finally {
       window.clearTimeout(timeout);
       if (controllerRef.current === controller) setLoading(false);
     }
   }
 
+  function updateTarget(value: string) {
+    const nextCompatible = compatibleScans(value);
+    setDomain(value);
+    setAuthorized(false);
+    setSelection(current => {
+      if (!current.length || current.some(test => nextCompatible.includes(test))) return current;
+      // Preserve an explicit IP choice while a numeric address is being typed.
+      if (current.includes("network") && /^[0-9a-f:.\/\s]*$/iu.test(value)) return current;
+      return [targetKind(value) === "address" || targetKind(value) === "network" ? "network" : nextCompatible[0]];
+    });
+  }
+
+  function chooseTest(kind: ScanKind) {
+    if (kind === "network" && !compatibleScans(domain).includes(kind)) updateTarget("");
+    if (kind !== "network" && domain && !compatibleScans(domain).includes(kind)) updateTarget("");
+    setSelection([kind]);
+    setAuthorized(false);
+    scrollToScanner();
+  }
+
+  function startLaunch(raw: string, tests: ScanKind[], type: DnsLookupMode, consent: boolean) {
+    const target = raw.trim();
+    const compatible = compatibleScans(target);
+    const chosen = tests.filter(test => compatible.includes(test));
+    if (!target || !chosen.length || (chosen.includes("web") && !consent)) return;
+    controllerRef.current?.abort();
+    controllerRef.current = null;
+    setLoading(false);
+    setResult(null);
+    setError(null);
+    const kind = targetKind(target);
+    const effectiveType = kind === "address" ? "PTR" : type === "PTR" && !/\.(?:in-addr|ip6)\.arpa\.?$/iu.test(target) ? "A" : type;
+    setLaunch({ id: ++launchCounter.current, target, tests: chosen, lookupType: effectiveType, authorized: consent });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("domain");
+    window.history.replaceState({}, "", url);
+    if (chosen.includes("email")) void runScan(target);
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void runScan(domain);
+    startLaunch(domain, selection, lookupType, authorized);
   }
 
   useEffect(() => {
@@ -1694,7 +1626,7 @@ export default function App() {
     const queryDomain = new URLSearchParams(window.location.search).get("domain");
     if (queryDomain) {
       setDomain(queryDomain);
-      void runScan(queryDomain);
+      startLaunch(queryDomain, ["email"], "A", false);
     }
   }, []);
 
@@ -1705,52 +1637,31 @@ export default function App() {
       robots.name = "robots";
       document.head.appendChild(robots);
     }
-    robots.content = result ? "noindex, nofollow" : "index, follow";
-  }, [result]);
+    robots.content = launch ? "noindex, nofollow" : "index, follow";
+  }, [launch]);
 
   return (
     <div id="top">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <Header />
+      <Header dark={dark} onTheme={() => setDark(value => !value)} onChoose={chooseTest} />
       <main id="main-content">
-        <Hero domain={domain} setDomain={setDomain} onSubmit={handleSubmit} loading={loading} error={error} />
-        {loading && <LoadingResults domain={domain} />}
-        {result && !loading && (
-          <Results
-            result={result}
-            domain={domain}
-            setDomain={setDomain}
-            onSubmit={handleSubmit}
-            loading={loading}
-            error={error}
-          />
-        )}
-        <SecurityFamilies />
-        <FamilyIntro
-          id="dns-intelligence"
-          number="02"
-          icon={<Globe2 />}
-          eyebrow="DNS & OSINT"
-          title="Interrogate the public naming layer."
-          copy="Resolve exact records, expand SPF safely, and map a bounded DNS surface without crawling services or guessing hidden names."
-          badges={["Public DNS", "Bounded discovery", "Raw evidence"]}
-        />
-        <AdvancedDnsExplorer suggestedDomain={result?.domain ?? ""} />
-        <DnsSurfaceScanner suggestedDomain={result?.domain ?? ""} />
-        <FamilyIntro
-          id="network-intelligence"
-          number="03"
-          icon={<Network />}
-          eyebrow="Network Intelligence"
-          title="Put an address in operational context."
-          copy="Calculate exact networks and usable ranges, classify special-use space, and inspect reverse-DNS and routing-origin evidence for one address."
-          badges={["No port scan", "Local arithmetic", "DNS enrichment"]}
-        />
-        <IpNetworkTool />
-        <WebSecurityScanner suggestedDomain={result?.domain ?? ""} />
-        <HowItWorks />
-        <Methodology />
-        <Roadmap />
+        <ScanWorkspace target={domain} setTarget={updateTarget} selection={selection} setSelection={setSelection} lookupType={lookupType} setLookupType={setLookupType} authorized={authorized} setAuthorized={setAuthorized} onSubmit={handleSubmit} error={null} />
+        {launch && <>
+          <section className="unified-results-heading container" aria-live="polite">
+            <div><div className="eyebrow"><span /> Selected test results</div><h2>{launch.target}</h2></div>
+            <span>{launch.tests.map(test => SCAN_KINDS.find(kind => kind.id === test)?.label).join(" · ")}</span>
+          </section>
+          {launch.tests.includes("email") && <>
+            {loading && <LoadingResults domain={launch.target} />}
+            {error && <div className="container unified-error" role="alert"><AlertCircle aria-hidden="true" />{error}</div>}
+            {result && !loading && <Results result={result} error={null} />}
+          </>}
+          {launch.tests.includes("dns-record") && <AdvancedDnsExplorer key={`lookup-${launch.id}`} suggestedDomain="" launch={{ target: launch.target, type: launch.lookupType }} />}
+          {launch.tests.includes("dns-surface") && <DnsSurfaceScanner key={`surface-${launch.id}`} suggestedDomain="" launch={launch.target} />}
+          {launch.tests.includes("network") && <IpNetworkTool key={`network-${launch.id}`} launch={launch.target} />}
+          {launch.tests.includes("web") && <WebSecurityScanner key={`web-${launch.id}`} suggestedDomain="" launch={{ target: launch.target, authorized: launch.authorized }} />}
+        </>}
+        <div className="unified-methodology" id="methodology"><details><summary>How scans work, methodology and limitations</summary><HowItWorks /><Methodology /><Roadmap /></details></div>
       </main>
       <Footer />
     </div>

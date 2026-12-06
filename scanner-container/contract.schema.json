@@ -33,6 +33,7 @@
       "items": { "$ref": "#/$defs/phase" }
     },
     "sections": { "$ref": "#/$defs/sections" },
+    "pq": {"type":"object","additionalProperties":false,"required":["engine","probes"],"properties":{"engine":{"type":"string","minLength":1,"maxLength":128},"probes":{"type":"array","minItems":13,"maxItems":13,"items":{"type":"object","additionalProperties":false,"required":["profile","status","reason","protocol","cipher","group","signature","verification"],"properties":{"profile":{"enum":["default","X25519","X25519MLKEM768","SecP256r1MLKEM768","SecP384r1MLKEM1024","MLKEM512","MLKEM768","MLKEM1024","TLS_AES_128_GCM_SHA256","TLS_AES_256_GCM_SHA384","TLS_CHACHA20_POLY1305_SHA256","TLS_AES_128_CCM_SHA256","TLS_AES_128_CCM_8_SHA256"]},"status":{"enum":["negotiated","rejected","unknown"]},"reason":{"enum":["negotiated","handshake-rejected","protocol-rejected","unavailable"]},"protocol":{"type":["string","null"],"maxLength":128},"cipher":{"type":["string","null"],"maxLength":128},"group":{"type":["string","null"],"maxLength":128},"signature":{"type":["string","null"],"maxLength":128},"verification":{"enum":["trusted","untrusted","unknown",null]}}}}}},
     "issues": {
       "type": "array",
       "maxItems": 64,

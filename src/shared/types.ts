@@ -286,7 +286,25 @@ export interface DeepTlsIssue {
   summary: string;
 }
 
+export interface PqProbe {
+  profile: string;
+  status: "negotiated" | "rejected" | "unknown";
+  reason: "negotiated" | "handshake-rejected" | "protocol-rejected" | "unavailable";
+  protocol: string | null;
+  cipher: string | null;
+  group: string | null;
+  signature: string | null;
+  verification: "trusted" | "untrusted" | "unknown" | null;
+}
+
+export interface PqEvidence {
+  engine: string;
+  probes: PqProbe[];
+}
+
 export interface DeepTlsResponseV1 {
+  /** Optional for cached results and older scanner containers. */
+  pq?: PqEvidence;
   schemaVersion: "tls-deep-v1";
   scanner: {
     engine: "testssl.sh";

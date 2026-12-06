@@ -1,3 +1,4 @@
+import { isPqEvidence } from "../shared/pq";
 import { getContainer } from "@cloudflare/containers";
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
@@ -1492,8 +1493,9 @@ function isDeepTlsResponse(
 ): value is DeepTlsResponseV1 {
   if (!isPlainObject(value) || !hasExactKeys(value, [
     "schemaVersion", "scanner", "target", "status", "startedAt", "durationMs", "grade", "budget", "phases",
-    "sections", "issues", "limitations",
+    "sections", "issues", "limitations", ...(value.pq === undefined ? [] : ["pq"]),
   ])) return false;
+  if (value.pq !== undefined && !isPqEvidence(value.pq)) return false;
   if (value.schemaVersion !== "tls-deep-v1" || !isPlainObject(value.scanner) || !hasExactKeys(value.scanner, [
     "engine", "version", "commit", "sourceUrl", "license", "profileRevision",
   ])) return false;

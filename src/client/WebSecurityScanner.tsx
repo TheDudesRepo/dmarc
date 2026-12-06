@@ -27,6 +27,7 @@ import {
   Waypoints,
   XCircle,
 } from "lucide-react";
+import { aggregatePqVerdict, endpointPqVerdict, isPqGroup, isPqEvidence } from "../shared/pq";
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type {
   DeepTlsAssessmentResult,
@@ -197,9 +198,10 @@ const checkStatusIcons: Record<WebSecurityCheckStatus, ReactNode> = {
 
 interface WebSecurityScannerProps {
   suggestedDomain: string;
+  launch?: { target: string; authorized: boolean };
 }
 
-export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps) {
+export function WebSecurityScanner({ suggestedDomain, launch }: WebSecurityScannerProps) {
   const [hostname, setHostname] = useState("");
   const [hasEditedHostname, setHasEditedHostname] = useState(false);
   const [authorizedUse, setAuthorizedUse] = useState(false);
@@ -280,10 +282,16 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
     setActiveEndpoint(0);
   }
 
-  async function runSecurityAssessment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const target = canonicalizePublicHostname(hostname.trim());
-    if (!authorizedUse || rateLimited) return;
+  useEffect(() => {
+    if (!launch?.authorized) return;
+    const timer = window.setTimeout(() => void runSecurityAssessment(undefined, launch.target, launch.authorized), 0);
+    return () => window.clearTimeout(timer);
+  }, [launch?.target, launch?.authorized]);
+
+  async function runSecurityAssessment(event?: FormEvent<HTMLFormElement>, rawTarget = hostname, authorized = authorizedUse) {
+    event?.preventDefault();
+    const target = canonicalizePublicHostname(rawTarget.trim());
+    if (!authorized || rateLimited) return;
     if (!target) {
       setError("Enter one public hostname only. URLs, credentials, paths, ports, and IP addresses are not accepted.");
       return;
@@ -416,7 +424,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
 
       setResult(currentJob.result);
       setActiveEndpoint(0);
-      window.setTimeout(() => focusAssessmentResults(), 100);
+      if (!launch) window.setTimeout(() => focusAssessmentResults(), 100);
     } catch (caught) {
       if (requestVersionRef.current !== requestVersion || controllerRef.current !== controller) return;
       setError(
@@ -511,7 +519,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
         </div>
 
         <div className="web-security-card">
-          <form className="web-security-form" onSubmit={(event) => void runSecurityAssessment(event)}>
+          {!launch && <form className="web-security-form" onSubmit={(event) => void runSecurityAssessment(event)}>
             <div className="web-security-input">
               <label htmlFor="web-security-hostname">Public website hostname</label>
               <div>
@@ -561,7 +569,7 @@ export function WebSecurityScanner({ suggestedDomain }: WebSecurityScannerProps)
                 {loading ? "Assessment running" : rateLimited ? "Hourly limit reached" : "Run combined assessment"}
               </button>
             </div>
-          </form>
+          </form>}
 
           <div className={`web-security-quota ${rateLimited ? "web-security-quota-blocked" : ""}`} id="web-security-quota" aria-live="polite">
             <Clock3 aria-hidden="true" />
@@ -962,6 +970,7 @@ function DeepTlsReport({
         </span>
       </div>
 
+      <PqReadinessSummary tls={tls} />
       <AggregateTlsGrades tls={tls} />
 
       {tls.grade.caps.length > 0 && (
@@ -1070,6 +1079,60 @@ function DeepTlsReport({
   );
 }
 
+function PqReadinessSummary({ tls }: { tls: DeepTlsAssessmentResult }) {
+  const tested = tls.endpoints.filter(endpoint => endpoint.pq).length;
+  const incomplete = tls.endpointsTruncated || tls.resolvedAddresses.some(address =>
+    !tls.endpoints.some(endpoint => endpoint.target.address === address));
+  return (
+    <section className="tls-matrix-section" aria-label="Post-quantum readiness">
+      <div className="report-subheading"><ShieldCheck aria-hidden="true" /><span><small>Independent of conventional TLS grade</small><h5>Post-quantum readiness</h5></span></div>
+      <p><strong>{aggregatePqVerdict(tls.endpoints, incomplete)}</strong></p>
+      <p>{tested} of {tls.endpoints.length} reported endpoints have dedicated PQ probe evidence. Hybrid or standalone ML-KEM protects the tested key exchange, not all clients or certificate authentication. Public edge measurements do not verify CDN-to-origin TLS.</p>
+      {incomplete && <p>Some resolved addresses were not tested; no domain-wide readiness claim is made.</p>}
+    </section>
+  );
+}
+
+function PqEndpointEvidence({ endpoint }: { endpoint: DeepTlsResponseV1 }) {
+  const evidence = endpoint.pq;
+  const verdict = endpointPqVerdict(evidence);
+  const pqSessions = evidence?.probes.filter(probe => probe.status === "negotiated" && isPqGroup(probe.group)) ?? [];
+  const protocols = endpoint.sections.protocols.observations;
+  const offered = (id: string) => protocols.some(item => item.sourceId === id && /\boffered\b/i.test(item.summary) && !/not offered/i.test(item.summary));
+  const classicalAuth = pqSessions.some(probe => probe.signature && /rsa|ecdsa|ed25519|ed448/i.test(probe.signature));
+  const certSignatures = endpoint.sections.certificate.observations.filter(item => item.sourceId === "cert_signatureAlgorithm");
+  return (
+    <section className="tls-matrix-section" aria-label="Post-quantum endpoint evidence">
+      <div className="report-subheading"><Waypoints aria-hidden="true" /><span><small>Dedicated fixed TLS 1.3 handshakes</small><h6>Post-quantum endpoint evidence</h6></span></div>
+      <p><strong>{verdict === "pq-key-exchange" ? "Partially PQ ready — PQ key exchange verified" : verdict === "not-ready" ? "Not PQ ready — tested PQ groups rejected" : "Unable to verify PQ readiness"}</strong></p>
+      <p>{evidence?.engine ?? "No dedicated PQ evidence; rescan using the updated scanner."}</p>
+      <p>Handshake authentication: {classicalAuth ? "Classical signature observed" : "Full PQ authentication not verified"}. Certificate chain PQ trust is not established by these probes.</p>
+      {certSignatures.map(item => <p key={item.id}>Certificate signature: <code>{item.summary}</code></p>)}
+      {evidence && <div className="tls-data-table deep-observation-table" role="table" aria-label="Exact TLS 1.3 PQ probe results" tabIndex={0}>
+        <div role="row" className="table-head"><span role="columnheader">Forced profile</span><span role="columnheader">Result / protocol</span><span role="columnheader">Exact cipher suite</span><span role="columnheader">Negotiated group / signature</span></div>
+        {evidence.probes.map(probe => <div role="row" key={probe.profile}>
+          <span role="cell"><code>{probe.profile}</code></span>
+          <span role="cell"><strong>{probe.status}</strong><small>{probe.protocol ?? probe.reason}</small></span>
+          <span role="cell"><code>{probe.cipher ?? "Not observed"}</code></span>
+          <span role="cell"><code>{probe.group ?? "Not observed"}</code><small>{probe.signature ?? "Signature not observed"} · trust: {probe.verification ?? "not verified"}</small></span>
+        </div>)}
+      </div>}
+      <p>Each of five standard TLS 1.3 cipher suites is attempted independently using the scanner's default groups. Older protocol and cipher results are in the bounded matrices below; a rejected profile does not prove the suite is unsupported with every possible group.</p>
+      <strong>Recommended actions</strong>
+      <ul>
+        {verdict === "not-ready" && <li>Enable a standardized hybrid ML-KEM TLS 1.3 group such as X25519MLKEM768; upgrade your TLS library or CDN configuration if needed, then rescan.</li>}
+        {verdict === "unknown" && <li>Review the unknown probe results; retry with a PQ-capable TLS engine and verify that the target permits TLS 1.3.</li>}
+        {verdict === "pq-key-exchange" && <li>Maintain standardized PQ key exchange, test actual client negotiation and review classical fallback requirements.</li>}
+        {(offered("SSLv2") || offered("SSLv3") || offered("TLS1") || offered("TLS1_1")) && <li>Disable SSL and deprecated TLS 1.0/1.1 protocols after compatibility review.</li>}
+        {protocols.some(item => item.sourceId === "TLS1_3" && /not offered/i.test(item.summary)) && <li>Enable TLS 1.3 on the public endpoint.</li>}
+        {classicalAuth && <li>Plan migration from classical RSA/ECDSA/EdDSA authentication when supported by your PKI and clients.</li>}
+        {pqSessions.some(probe => probe.verification !== "trusted") && <li>Investigate certificate trust or hostname validation before relying on the observed encrypted session.</li>}
+        <li>Verify CDN-to-origin and internal TLS independently; review certificate-chain algorithms and plan PQ authentication separately.</li>
+      </ul>
+    </section>
+  );
+}
+
 function GradeSummary({ grade, label }: { grade: DeepTlsGrade; label: string }) {
   return (
     <span className={`deep-grade-summary grade-${gradeClass(grade.value)}`}>
@@ -1124,6 +1187,7 @@ function DeepTlsEndpointReport({ endpoint }: { endpoint: DeepTlsResponseV1 }) {
         <div><span>Schema</span><strong>{endpoint.schemaVersion}</strong><small>{endpoint.grade.methodology}</small></div>
       </div>
 
+      <PqEndpointEvidence endpoint={endpoint} />
       <DeepRemediation issues={endpoint.issues} sections={endpoint.sections} />
       <DeepCertificateEvidence section={endpoint.sections.certificate} />
       <DeepObservationMatrix section={endpoint.sections.protocols} title="Protocol support matrix" eyebrow="Version negotiation" icon={<Layers3 aria-hidden="true" />} />
@@ -2167,8 +2231,9 @@ function isDeepTlsAssessmentResult(value: unknown, hostname: string): value is D
 function isDeepTlsResponse(value: unknown, hostname: string, resolvedAddresses: readonly string[]): value is DeepTlsResponseV1 {
   if (!isObject(value) || !hasExactKeys(value, [
     "schemaVersion", "scanner", "target", "status", "startedAt", "durationMs", "grade", "budget", "phases",
-    "sections", "issues", "limitations",
+    "sections", "issues", "limitations", ...(value.pq === undefined ? [] : ["pq"]),
   ])) return false;
+  if (value.pq !== undefined && !isPqEvidence(value.pq)) return false;
   if (!isObject(value.scanner) || !hasExactKeys(value.scanner, ["engine", "version", "commit", "sourceUrl", "license", "profileRevision"])) return false;
   if (
     value.schemaVersion !== "tls-deep-v1"
